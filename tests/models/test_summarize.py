@@ -1440,9 +1440,9 @@ class TestNonzeroGroupedSummarizer:
             possible_count_col="possible_count",
         )
 
-        # Should return DataFrame with quantiles as columns
+        # Columns are flattened as "{value_col}_{quantile}"
         assert isinstance(result, pd.DataFrame)
-        assert list(result.columns) == [0.25, 0.5, 0.75]
+        assert list(result.columns) == ["power_0.25", "power_0.5", "power_0.75"]
         assert result.index.names == ["group1", "group2"]
         assert len(result) > 0
 
@@ -1454,9 +1454,9 @@ class TestNonzeroGroupedSummarizer:
             possible_count_col="possible_count",
         )
 
-        # Should return DataFrame with quantiles as columns (same as string input)
+        # Same flattened columns as string input
         assert isinstance(result, pd.DataFrame)
-        assert list(result.columns) == [0.25, 0.5, 0.75]
+        assert list(result.columns) == ["power_0.25", "power_0.5", "power_0.75"]
         assert result.index.names == ["group1", "group2"]
 
     def test_summarize_multiple_columns(self, summarizer_single, sample_data):
@@ -1467,20 +1467,19 @@ class TestNonzeroGroupedSummarizer:
             possible_count_col="possible_count",
         )
 
-        # Should return DataFrame with MultiIndex columns
+        # Columns are flattened (no MultiIndex), in value_col-major order
         assert isinstance(result, pd.DataFrame)
-        assert isinstance(result.columns, pd.MultiIndex)
-        assert result.columns.names == ["value_col", "quantile"]
+        assert not isinstance(result.columns, pd.MultiIndex)
         assert result.index.names == ["group1", "group2"]
 
         # Check that all combinations are present
         expected_cols = [
-            ("power", 0.25),
-            ("power", 0.5),
-            ("power", 0.75),
-            ("energy", 0.25),
-            ("energy", 0.5),
-            ("energy", 0.75),
+            "power_0.25",
+            "power_0.5",
+            "power_0.75",
+            "energy_0.25",
+            "energy_0.5",
+            "energy_0.75",
         ]
         assert list(result.columns) == expected_cols
 
@@ -1494,14 +1493,13 @@ class TestNonzeroGroupedSummarizer:
         )
 
         # Should use value_cols from parameter
-        assert isinstance(result.columns, pd.MultiIndex)
         expected_cols = [
-            ("power", 0.25),
-            ("power", 0.5),
-            ("power", 0.75),
-            ("energy", 0.25),
-            ("energy", 0.5),
-            ("energy", 0.75),
+            "power_0.25",
+            "power_0.5",
+            "power_0.75",
+            "energy_0.25",
+            "energy_0.5",
+            "energy_0.75",
         ]
         assert list(result.columns) == expected_cols
 
@@ -1517,7 +1515,7 @@ class TestNonzeroGroupedSummarizer:
 
         # Should use parameter value_cols, not constructor value_cols
         assert isinstance(result, pd.DataFrame)
-        assert list(result.columns) == [0.25, 0.5, 0.75]  # Single column format
+        assert list(result.columns) == ["power_0.25", "power_0.5", "power_0.75"]
 
     def test_quantile_calculation_accuracy(self, summarizer_single):
         """Test that quantile calculations are accurate."""
@@ -1664,7 +1662,14 @@ class TestNonzeroGroupedSummarizer:
         )
 
         assert len(result) == 1
-        assert isinstance(result.columns, pd.MultiIndex)
+        assert list(result.columns) == [
+            "power_0.25",
+            "power_0.5",
+            "power_0.75",
+            "energy_0.25",
+            "energy_0.5",
+            "energy_0.75",
+        ]
 
     @pytest.mark.parametrize(
         "quantiles",
@@ -1697,7 +1702,7 @@ class TestNonzeroGroupedSummarizer:
 
         # Should have correct number of quantile columns
         assert len(result.columns) == len(quantiles)
-        assert list(result.columns) == list(quantiles)
+        assert list(result.columns) == [f"power_{q}" for q in quantiles]
 
     def test_core_quantile_function_directly(self):
         """Test the core quantile calculation function directly."""
@@ -1762,18 +1767,11 @@ class TestNonzeroGroupedSummarizer:
 
         # Verify correctness - results should be equivalent
         # Extract power and energy results from multi-column result
-        power_cols = [col for col in result_multi.columns if col[0] == "power"]
-        energy_cols = [col for col in result_multi.columns if col[0] == "energy"]
+        power_cols = [col for col in result_multi.columns if col.startswith("power_")]
+        energy_cols = [col for col in result_multi.columns if col.startswith("energy_")]
 
-        power_from_multi = result_multi[power_cols].copy()
-        power_from_multi.columns = [
-            col[1] for col in power_cols
-        ]  # Extract quantile values
-
-        energy_from_multi = result_multi[energy_cols].copy()
-        energy_from_multi.columns = [
-            col[1] for col in energy_cols
-        ]  # Extract quantile values
+        power_from_multi = result_multi[power_cols]
+        energy_from_multi = result_multi[energy_cols]
 
         # Compare with separate results
         pd.testing.assert_frame_equal(result_power, power_from_multi)
